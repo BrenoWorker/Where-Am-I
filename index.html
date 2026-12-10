@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Where Am I</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--ink:#e8eaf0;--muted:#9aa0ad;--accent:#4f8cff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+#map{position:fixed;inset:0}
+.panel{position:fixed;left:12px;right:12px;bottom:12px;z-index:1000;background:var(--card);border-radius:16px;padding:16px;box-shadow:0 8px 30px #0008;max-width:480px;margin:auto}
+h1{margin:0 0 6px;font-size:18px}
+#addr{margin:0 0 10px;color:var(--muted);font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.coord{font-variant-numeric:tabular-nums;font-size:15px;margin-bottom:10px}
+button,a.btn{flex:1;min-height:44px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:600 15px system-ui;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center;cursor:pointer}
+button.alt{background:#2a2f3a}
+#status{font-size:13px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+<h1>My location</h1>
+<p id="addr">Waiting for GPS…</p>
+<div class="coord" id="coord">—</div>
+<div class="row">
+<button id="center">Center</button>
+<button id="copy" class="alt">Copy</button>
+<a id="gmaps" class="btn alt" target="_blank" rel="noopener">Google Maps</a>
+</div>
+<div id="status"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const map=L.map('map',{zoomControl:false}).setView([-14.235,-51.925],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const $=id=>document.getElementById(id);
+let marker,circle,pos,first=true,lastGeo=0;
+const dot=L.divIcon({className:'',html:'<div style="width:18px;height:18px;border-radius:50%;background:#4f8cff;border:3px solid #fff;box-shadow:0 0 10px #4f8cff"></div>',iconSize:[18,18],iconAnchor:[9,9]});
+async function reverse(lat,lng){
+if(Date.now()-lastGeo<15000)return;
+lastGeo=Date.now();
+try{
+const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18`);
+const j=await r.json();
+$('addr').textContent=j.display_name||'Address not found';
+}catch{$('addr').textContent='Address unavailable'}
+}
+function update(p){
+const {latitude:lat,longitude:lng,accuracy:acc}=p.coords;
+pos=[lat,lng];
+if(!marker){marker=L.marker(pos,{icon:dot}).addTo(map);circle=L.circle(pos,{radius:acc,color:'#4f8cff',weight:1,fillOpacity:.15}).addTo(map)}
+else{marker.setLatLng(pos);circle.setLatLng(pos).setRadius(acc)}
+if(first){map.setView(pos,17);first=false}
+$('coord').textContent=`${lat.toFixed(6)}, ${lng.toFixed(6)} · ±${Math.round(acc)} m`;
+$('gmaps').href=`https://www.google.com/maps?q=${lat},${lng}`;
+$('status').textContent='Updated '+new Date().toLocaleTimeString();
+reverse(lat,lng);
+}
+function fail(e){$('status').textContent='Error: '+e.message;$('addr').textContent='Allow location access and reload.'}
+if('geolocation' in navigator)navigator.geolocation.watchPosition(update,fail,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+else fail({message:'Geolocation not supported'});
+$('center').onclick=()=>pos&&map.setView(pos,17);
+$('copy').onclick=async()=>{if(!pos)return;try{await navigator.clipboard.writeText(pos.join(', '));$('status').textContent='Copied!'}catch{$('status').textContent='Copy failed'}};
+}
+</script>
+</body>
+</html>
